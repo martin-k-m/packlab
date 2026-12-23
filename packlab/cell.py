@@ -64,6 +64,7 @@ class Cell:
         self.temp_c = ambient_c
         self.ambient_c = ambient_c
         self.leak_a = 0.0        # fault: current lost inside the cell
+        self.bleed_a = 0.0       # current taken by the balancing resistor
         self.extra_heat_w = 0.0  # fault: for example a bad connection next to it
 
     def source_voltage(self):
@@ -75,7 +76,7 @@ class Cell:
 
     def step(self, current, dt):
         p = self.p
-        self.soc += (current - self.leak_a) * dt / (p.capacity_ah * 3600)
+        self.soc += (current - self.leak_a - self.bleed_a) * dt / (p.capacity_ah * 3600)
         # RC pair: exact answer for a constant current over dt.
         decay = math.exp(-dt / (p.r1_ohm * p.c1_farad))
         self.v_rc = self.v_rc * decay + current * p.r1_ohm * (1 - decay)

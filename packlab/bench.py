@@ -7,8 +7,9 @@ from .smbus import MockGauge
 
 
 class Bench:
-    def __init__(self, pack, seed=0):
+    def __init__(self, pack, seed=0, balancer=None):
         self.pack = pack
+        self.balancer = balancer  # None: no balancing
         self.rng = random.Random(seed + 1000)  # measurement noise
         # Current limits follow the pack size: 1C charge, 2.5C discharge.
         self.bms = Protector(Limits(charge_max_a=pack.capacity_ah,
@@ -47,4 +48,7 @@ class Bench:
         self.pack.step(current, dt)
         self.time_s += dt
         m = self.sense()
+        if self.balancer:  # the switches it picks act from the next step
+            for group, amps in zip(self.pack.groups, self.balancer.update(m)):
+                group.bleed_a = amps
         return m, self.bms.update(m, dt)
