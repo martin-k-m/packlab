@@ -22,7 +22,7 @@ One simulated run, drawn by `python3 scripts/plot.py`.
 | `packlab/smbus.py` | Mock fuel gauge: SMBus read word with a PEC (CRC-8) check |
 | `packlab/runner.py` | Charge and discharge script, limit checks, anomaly flags, eight injected faults |
 
-How it works, interview questions and weak points: [docs/EXPLAIN.md](docs/EXPLAIN.md).
+How it works and its weak points: [docs/EXPLAIN.md](docs/EXPLAIN.md).
 
 ## Results
 
