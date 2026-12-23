@@ -25,3 +25,12 @@ jobs:
       - run: python -m packlab faults
       - run: python scripts/sweep.py
         if: matrix.python-version == '3.13'
+  balancing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python scripts/balancing.py
