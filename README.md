@@ -19,6 +19,17 @@ Built with Claude Code.
 
 How it works, interview questions and weak points: [docs/EXPLAIN.md](docs/EXPLAIN.md).
 
+## Results
+
+From the CI run on 22 December 2026. All of it is about the simulation only.
+
+| What | Result |
+|---|---|
+| Tests | 83 pass on Python 3.10 and 3.13 |
+| `python3 -m packlab faults` | healthy run clean, all 8 injected faults caught |
+
+The limits were chosen knowing the faults, and small faults are missed. See the weak points and the smallest-fault table in [docs/EXPLAIN.md](docs/EXPLAIN.md).
+
 ## Run it
 
 Python 3.10 or newer, run from this folder. No packages needed except pytest for the tests.
