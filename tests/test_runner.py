@@ -61,3 +61,14 @@ def test_command_line_exit_codes(tmp_path):
     assert log.read_text().startswith("time_s,step,pack_v")
     assert main(["run", "--fault", "smbus_bit_error"]) == 1
     assert main(["faults"]) == 0
+
+
+def test_console_takes_scpi_commands(monkeypatch, capsys):
+    lines = iter(["psu *IDN?", "load CURR 35", "load INP ON", "step 2", "scope MEAS:VAV? CHAN9",
+                  "step soon", "quit"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(lines))
+    assert main(["console"]) == 0
+    out = capsys.readouterr().out
+    assert "PACKLAB,MOCK-PSU" in out
+    assert "trip: over_current at 1 s" in out
+    assert "no reply" in out
