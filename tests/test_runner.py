@@ -31,8 +31,16 @@ def test_dangerous_faults_abort_the_test(name, trip):
     assert report.aborted and trip in report.anomalies
 
 
-def test_another_pack_size():
-    assert run(series=4, parallel=2).anomalies == {}
+@pytest.mark.parametrize("series, parallel", [(4, 2), (7, 1), (14, 8)])
+def test_other_pack_sizes(series, parallel):
+    report = run(series=series, parallel=parallel)
+    assert report.anomalies == {}
+    assert report.ah_out > 0.9 * 3.0 * parallel
+
+
+def test_a_setting_the_instrument_refuses_stops_the_run():
+    with pytest.raises(RuntimeError, match="out of range"):
+        run(series=20)  # 84 V is more than the mock supply can give
 
 
 def test_wrong_starting_guess_is_corrected_by_the_first_long_rest():

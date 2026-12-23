@@ -2,7 +2,7 @@
 import random
 
 from .instruments import ElectronicLoad, PowerSupply, Scope
-from .protection import Measurement, Protector
+from .protection import Limits, Measurement, Protector
 from .smbus import MockGauge
 
 
@@ -10,7 +10,9 @@ class Bench:
     def __init__(self, pack, seed=0):
         self.pack = pack
         self.rng = random.Random(seed + 1000)  # measurement noise
-        self.bms = Protector()
+        # Current limits follow the pack size: 1C charge, 2.5C discharge.
+        self.bms = Protector(Limits(charge_max_a=pack.capacity_ah,
+                                    discharge_max_a=2.5 * pack.capacity_ah))
         self.gauge = MockGauge()
         self.current = 0.0  # true current, positive = charging
         self.time_s = 0.0

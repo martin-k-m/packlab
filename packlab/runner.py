@@ -3,10 +3,10 @@ from dataclasses import dataclass, field
 
 from . import smbus
 from .bench import Bench
+from .cell import soc_from_ocv
 from .instruments import SHUNT_OHM
 from .pack import Pack
 from .soc import SocEstimator
-from .cell import soc_from_ocv
 
 
 @dataclass(frozen=True)
@@ -151,6 +151,11 @@ def start_step(bench, step):
     elif step.kind == "discharge":
         bench.load.write(f"CURR {step.amps}")
         bench.load.write("INP ON")
+    # A refused setting is silent unless you ask. Never test with the wrong setup.
+    for instrument in (bench.psu, bench.load):
+        error = instrument.query("SYST:ERR?")
+        if not error.startswith("0,"):
+            raise RuntimeError(f"{instrument.idn}: {error}")
 
 
 def step_done(bench, step, m, elapsed):
