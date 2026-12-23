@@ -22,7 +22,9 @@
 
 ## Numbers from real runs
 
-Run on a Windows laptop under WSL2 Ubuntu, Python 3.13.18. All are about the simulation only.
+Run on a Windows laptop under WSL2 Ubuntu. All are about the simulation only.
+
+- 83 tests passed on Python 3.13.18 and on Python 3.10.22.
 
 - All 8 injected faults were caught in 50 of 50 random packs each, with nothing flagged before the fault started.
 - 200 healthy random packs: 0 flagged.
@@ -50,7 +52,7 @@ Under load the voltage also includes current times resistance and a slow RC part
 The delay stops one noisy sample from opening the switches. Hysteresis (trip at 4.25 V, clear below 4.15 V) stops it switching on and off around one value. `packlab/protection.py:24`, `packlab/protection.py:45`
 
 **4. Why four small state machines and not one?**
-Two faults can happen at once. In a badly unbalanced pack one group can be over-voltage while another is under-voltage. A single state would leave one switch closed. `packlab/protection.py:95`, `tests/test_protection.py:81`
+Two faults can happen at once. In a badly unbalanced pack one group can be over-voltage while another is under-voltage. A single state would leave one switch closed. `packlab/protection.py:95`, `tests/test_protection.py:70`
 
 **5. How would you know a sensor is lying?**
 Measure the same thing two ways. The 13 cell readings should add up to the pack voltage on the scope, and the BMS current should match the shunt. `packlab/runner.py:122`
