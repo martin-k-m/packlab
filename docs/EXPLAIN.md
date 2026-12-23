@@ -38,7 +38,7 @@ Run on a Windows laptop under WSL2 Ubuntu. All are about the simulation only.
 | Internal leak | none of those tried | 0.1 A and up |
 | Current sensor offset | 0.2 A | 0.4 A in 4 of 5, 0.6 A in 5 of 5 |
 
-The 50-pack and smallest-fault runs used a one-off script that is not in the repo.
+The 50-pack and 200 healthy pack runs are `scripts/sweep.py`, which takes about 3 minutes and runs in CI. The smallest-fault table came from a one-off script that is not in the repo.
 
 ## Eight likely interview questions
 
