@@ -24,7 +24,7 @@
 
 Run on a Windows laptop under WSL2 Ubuntu. All are about the simulation only.
 
-- 97 tests passed on Python 3.13.18 and on Python 3.10.22.
+- 116 tests passed on Python 3.13.18 and on Python 3.10.22.
 
 - All 8 injected faults were caught in 50 of 50 random packs each, with nothing flagged before the fault started.
 - 200 healthy random packs: 0 flagged.
