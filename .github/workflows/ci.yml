@@ -34,3 +34,13 @@ jobs:
         with:
           python-version: "3.13"
       - run: python scripts/balancing.py
+  soc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python scripts/soc_tune.py
+      - run: python scripts/soc_study.py --check docs/soc-results.txt
