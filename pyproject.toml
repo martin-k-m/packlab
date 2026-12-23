@@ -1,0 +1,10 @@
+[project]
+name = "packlab"
+version = "0.1.0"
+description = "Simulation of a lithium-ion series pack, its protection and an automated test bench"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

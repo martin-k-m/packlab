@@ -1,0 +1,48 @@
+"""The simulated bench: pack, protection, gauge and instruments wired together."""
+import random
+
+from .instruments import ElectronicLoad, PowerSupply, Scope
+from .protection import Measurement, Protector
+from .smbus import MockGauge
+
+
+class Bench:
+    def __init__(self, pack, seed=0):
+        self.pack = pack
+        self.rng = random.Random(seed + 1000)  # measurement noise
+        self.bms = Protector()
+        self.gauge = MockGauge()
+        self.current = 0.0  # true current, positive = charging
+        self.time_s = 0.0
+        self.stuck_cells = {}      # fault: {index: volts the sensor is stuck at}
+        self.current_offset = 0.0  # fault: BMS current sensor reads high
+        self.psu = PowerSupply(self)
+        self.load = ElectronicLoad(self)
+        self.scope = Scope(self)
+
+    def terminal_v(self):
+        return self.pack.voltage(self.current)
+
+    def sense(self):
+        """The BMS's own sensors, with noise and any sensor faults."""
+        cells = [v + self.rng.gauss(0, 0.002)
+                 for v in self.pack.cell_voltages(self.current)]
+        for index, volts in self.stuck_cells.items():
+            cells[index] = volts
+        current = self.current + self.current_offset + self.rng.gauss(0, 0.02)
+        temps = [g.temp_c + self.rng.gauss(0, 0.2) for g in self.pack.groups]
+        return Measurement(cells, current, temps)
+
+    def tick(self, dt=1.0):
+        """Advance time. Returns (measurement, protections that just tripped)."""
+        current = self.psu.current_into(self.pack) - self.load.current_out()
+        # An open switch blocks one direction only.
+        if current > 0 and not self.bms.charge_allowed:
+            current = 0.0
+        if current < 0 and not self.bms.discharge_allowed:
+            current = 0.0
+        self.current = current
+        self.pack.step(current, dt)
+        self.time_s += dt
+        m = self.sense()
+        return m, self.bms.update(m, dt)

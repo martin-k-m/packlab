@@ -1,0 +1,55 @@
+import pytest
+
+from packlab.__main__ import main
+from packlab.runner import FAULTS, Step, run
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_healthy_pack_raises_nothing(seed):
+    report = run(seed=seed)
+    assert report.anomalies == {}
+    assert not report.aborted
+    assert report.ah_out > 11.0  # it really did a near-full 12 Ah discharge
+
+
+@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize("name", sorted(FAULTS))
+def test_injected_fault_is_caught(name, seed):
+    report = run(fault=name, seed=seed)
+    assert FAULTS[name].expect in report.anomalies
+    # Nothing may be flagged before the fault was injected.
+    assert all(time_s > FAULTS[name].at_s for time_s, _ in report.anomalies.values())
+
+
+@pytest.mark.parametrize("name, trip", [
+    ("charger_overvoltage", "trip_over_voltage"),
+    ("load_overcurrent", "trip_over_current"),
+    ("hot_group", "trip_over_temperature"),
+])
+def test_dangerous_faults_abort_the_test(name, trip):
+    report = run(fault=name)
+    assert report.aborted and trip in report.anomalies
+
+
+def test_another_pack_size():
+    assert run(series=4, parallel=2).anomalies == {}
+
+
+def test_wrong_starting_guess_is_corrected_by_the_first_long_rest():
+    script = [Step("rest", max_s=900)]
+    report = run(script=script, soc_guess=0.8)
+    assert report.soc_error_max > 0.25
+    assert report.soc_error_end < 0.01
+
+
+def test_a_charge_that_never_ends_is_a_timeout():
+    script = [Step("charge", max_s=60, amps=6.0, volts=54.6, stop=0.6)]
+    assert "timeout" in run(script=script).anomalies
+
+
+def test_command_line_exit_codes(tmp_path):
+    log = tmp_path / "log.csv"
+    assert main(["run", "--csv", str(log)]) == 0
+    assert log.read_text().startswith("time_s,step,pack_v")
+    assert main(["run", "--fault", "smbus_bit_error"]) == 1
+    assert main(["faults"]) == 0
