@@ -6,13 +6,13 @@
 
 ## How it works in plain words
 
-**The pack.** 13S4P means 13 groups in series, each group 4 cells in parallel. A group acts like one big cell: 4 times the capacity, a quarter of the resistance (`packlab/cell.py:46`). Every group carries the same current. Each group gets a slightly different capacity and resistance, because real cells differ (`packlab/pack.py:14`).
+**The pack.** 13S4P means 13 groups in series, each group 4 cells in parallel. A group acts like one big cell: 4 times the capacity, a quarter of the resistance (`packlab/cell.py:47`). Every group carries the same current. Each group gets a slightly different capacity and resistance, because real cells differ (`packlab/pack.py:14`).
 
-**One cell.** Its voltage is three things added up: the resting voltage, which depends on how full it is (a lookup table, `packlab/cell.py:12`); an instant step of current times resistance; and a slow part that builds and fades over about 30 seconds (`packlab/cell.py:77`). It also warms up from losses and cools toward room temperature.
+**One cell.** Its voltage is three things added up: the resting voltage, which depends on how full it is (a lookup table, `packlab/cell.py:12`); an instant step of current times resistance; and a slow part that builds and fades over about 30 seconds (`packlab/cell.py:78`). It also warms up from losses and cools toward room temperature.
 
 **Protection.** Four watchers: over-voltage, under-voltage, over-current, over-temperature. Each is OK, PENDING or TRIPPED (`packlab/protection.py:45`). Over-voltage blocks charging only. Under-voltage blocks discharging only. The other two block both.
 
-**State of charge.** Add up current over time (coulomb counting). Errors pile up, so after 3 minutes of rest, look the voltage up in the table and nudge the estimate toward it (`packlab/soc.py:14`).
+**State of charge.** Add up current over time (coulomb counting). Errors pile up, so after 3 minutes of rest, look the voltage up in the table and nudge the estimate toward it (`packlab/soc.py:16`). A second method, a Kalman filter, has its own section below.
 
 **Instruments.** A mock power supply, electronic load and scope that take text commands like `VOLT 54.6` or `MEAS:CURR?` (`packlab/instruments.py:11`). The supply charges at constant current, then holds constant voltage.
 
@@ -43,7 +43,7 @@ The 50-pack and 200 healthy pack runs are `scripts/sweep.py`, which takes about 
 ## Weak points
 
 
-1. **The gauge knows the exact curve the model uses.** The healthy-run error (0.05 points at most) is far better than a real gauge. It only shows the code is consistent.
+1. **The gauge knows the exact curve the model uses.** The healthy-run error (0.05 points at most) is far better than a real gauge. It only shows the code is consistent. The Kalman filter comparison below changes the pack's curve on purpose.
 2. **A current sensor offset defeats the voltage correction.** With a 1.5 A offset the gauge never sees "no current", so it never decides the pack is resting. It ended 14.5 points wrong. A real gauge zeroes the sensor while the switches are open.
 3. **A wrong starting guess lasts until the first rest.** Started at 80% when the truth was 50%, it read 100% at 30 minutes when the truth was 75%.
 4. **The limits were chosen knowing the faults,** and the injected faults are large. Small ones are missed (table above).
@@ -94,7 +94,7 @@ The bleed is 0.1 A, about 40 ohm across a 4 V group, so 0.4 W of heat in each re
 - Heat from the resistors is not modeled. The temperature rule reads the cells only.
 - Real boards may have to pause bleeding to get a clean reading, and some chips do not allow two neighbouring groups at once. Neither is modeled.
 - The rule trusts its sensors. A sensor stuck high keeps bleeding its group past the floor. A sensor stuck low makes it bleed the other groups down towards the false reading.
-- The state of charge gauge does not count the bleed current. `packlab/soc.py:16`
+- The state of charge gauge does not count the bleed current. `packlab/soc.py:18`
 - The imbalance (4 points, 10 %) was chosen, not measured on real packs.
 - The fault tests run with balancing off. Balancing might hide a slow leak from the cell spread check. That was not tested.
 
@@ -113,3 +113,62 @@ The bleed is 0.1 A, about 40 ohm across a 4 V group, so 0.4 W of heat in each re
    "
    ```
    Off: the spread stays at 78.2 mV and the capacity at 11.07 Ah. On: the spread falls from 65.1 mV to 3.4 mV and the capacity rises from 11.16 to 11.48 Ah.
+
+## The Kalman filter
+
+Simulation only. No real cell, sensor or BMS. Numbers are in the [README](../README.md) and [soc-results.txt](soc-results.txt).
+
+**In plain words.** There are two ways to know how full a battery is. One is to count the current going in and out. That is smooth, but it never notices it is wrong: a wrong start stays wrong and a sensor offset adds up (0.2 A for 4 hours is 0.8 Ah, which is 6.7 points of a 12 Ah pack). The other is to read the voltage. That knows roughly where the pack is, but it is noisy and the current moves it. The filter does both. Each second it counts, works out what the voltage should then be, and moves its estimate by a share of the difference. The share is bigger when it is unsure of its count and when the voltage curve is steep.
+
+**The equations.**
+
+```
+state    soc, v_rc
+predict  soc   = soc + I dt / (3600 Q)
+         v_rc  = a v_rc + (1 - a) R1 I          a = exp(-dt / (R1 C1))
+         P     = F P F' + noise                 F = diag(1, a)
+measure  v_hat = OCV(soc) + v_rc + R0 I
+         H     = [dOCV/dsoc, 1]
+correct  K     = P H' / (H P H' + r)
+         state = state + K (v - v_hat)
+         P     = P - K H P
+```
+
+The code is `packlab/ekf.py:45`. P is a 2 by 2 table of how unsure the filter is. It is symmetric, so three numbers hold it. The filter is "extended" because the voltage curve is not a straight line: H uses the slope of the curve at the present estimate (`packlab/ekf.py:29`).
+
+**Settings.** How fast it stops trusting its count: 1e-8 per second for charge and 1e-6 V^2 per second for the RC voltage. The variance it gives the voltage: 1e-2 V^2, which is (0.1 V) squared. That is far above the 5 mV sensor noise on purpose, because it also stands for everything wrong in the model. Its starting spread: 10 points and 10 mV.
+
+The first and third numbers come from a grid search on tuning seeds (`scripts/soc_tune.py:45`). What mostly matters is their ratio. The tuning seeds (10000 to 10019) are not the reported ones (0 to 99), and a test checks they do not overlap. No setting, error size or case was changed after the reported seeds were first run.
+
+**When it is worse than counting.** When the start is right and the voltage curve is flat or wrong. Counting never looks at the voltage, so the curve cannot hurt it. The filter believes the curve, and a steady voltage error becomes a steady charge error. In the middle of the normal curve one point of charge is about 6 mV. On the flat curve it is about 1 mV, so a 5 mV sensor offset is 5 points.
+
+**Its own error bar.** It is not to be trusted. The maths assumes noise that averages out. A wrong curve, capacity or offset does not average out, but the filter still grows more sure with every sample.
+
+**How it is tested.** `tests/test_ekf.py` has five checks. It also changes one line of the filter at a time and requires the checks to fail (`tests/test_ekf.py:75`). A slope half the true value still lets the filter fix a wrong start and track under load, because the slope changes how fast it moves, not where it settles. Only a one step calculation by hand and a comparison of the slope with the curve catch it.
+
+### Limits of the filter comparison
+
+- The simulated pack is the same kind of model as the filter's, with other numbers. No hysteresis, no effect of temperature on the curve or resistance, no second RC pair, no self discharge. A real lithium iron phosphate cell has strong hysteresis, so the flat case is probably kinder than real life.
+- The error sizes and the four load profiles are chosen, not measured.
+- It estimates the average of 13 groups from their average voltage. The weakest group is what really limits a pack.
+- The current is constant within each 1 s step, so counting has no sampling error.
+- Runs last 1.5 to 4 hours. Longer runs, where an offset adds up further, were not tried.
+- "Worst" is the worst seen in 400 runs, not a guaranteed limit.
+- The filter is not connected to the test runner or the mock gauge, and it was never run on a microcontroller.
+- Not built: estimating capacity or a voltage offset as a third state, and giving the voltage less weight where the model is weak.
+
+### Try the filter
+
+1. (1 min) `python3 -m pytest -q tests/test_ekf.py`. This one needs pytest.
+2. (3 min) In `packlab/ekf.py` change `error = cell_v - predicted` to `error = predicted - cell_v`, run `python3 -m pytest -q tests/test_ekf.py -k filter_passes`, then undo. Two checks fail.
+3. (3 min) One run of each kind. The numbers are RMS errors in points.
+   ```sh
+   cd scripts
+   python3 -c "
+   import soc_study as s
+   for case in ('expected', 'flat curve'):
+       run = s.one_run((case, 'cycle', 0))
+       for start in s.STARTS:
+           print(case, start, {k: round(100 * v[0] ** 0.5, 1) for k, v in run[start].items()})
+   "
+   ```

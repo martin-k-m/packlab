@@ -28,9 +28,9 @@ def ocv_from_soc(soc):
     return interpolate(OCV_TABLE, soc)
 
 
-def soc_from_ocv(volts):
+def soc_from_ocv(volts, table=OCV_TABLE):
     """The same table read backwards. Works because voltage only ever rises with SoC."""
-    return interpolate([(v, s) for s, v in OCV_TABLE], volts)
+    return interpolate([(v, s) for s, v in table], volts)
 
 
 @dataclass
@@ -41,6 +41,7 @@ class CellParams:
     c1_farad: float = 2000.0      # r1 * c1 = 30 s time constant
     heat_capacity: float = 45.0   # joules per kelvin
     thermal_res: float = 12.0     # kelvin per watt to the room
+    ocv: tuple = tuple(OCV_TABLE)  # resting voltage against state of charge
 
 
 def parallel_group(cell, n):
@@ -69,7 +70,7 @@ class Cell:
 
     def source_voltage(self):
         """Voltage before the instant R0 step."""
-        return ocv_from_soc(self.soc) + self.v_rc
+        return interpolate(self.p.ocv, self.soc) + self.v_rc
 
     def voltage(self, current):
         return self.source_voltage() + current * self.p.r0_ohm

@@ -19,6 +19,9 @@ class Bench:
         self.time_s = 0.0
         self.stuck_cells = {}      # fault: {index: volts the sensor is stuck at}
         self.current_offset = 0.0  # fault: BMS current sensor reads high
+        self.current_noise_a = 0.02   # BMS sensor noise, one standard deviation
+        self.voltage_noise_v = 0.002  # different for every cell reading
+        self.voltage_offset_v = 0.0   # same on every cell, like a reference error
         self.psu = PowerSupply(self)
         self.load = ElectronicLoad(self)
         self.scope = Scope(self)
@@ -28,11 +31,11 @@ class Bench:
 
     def sense(self):
         """The BMS's own sensors, with noise and any sensor faults."""
-        cells = [v + self.rng.gauss(0, 0.002)
+        cells = [v + self.voltage_offset_v + self.rng.gauss(0, self.voltage_noise_v)
                  for v in self.pack.cell_voltages(self.current)]
         for index, volts in self.stuck_cells.items():
             cells[index] = volts
-        current = self.current + self.current_offset + self.rng.gauss(0, 0.02)
+        current = self.current + self.current_offset + self.rng.gauss(0, self.current_noise_a)
         temps = [g.temp_c + self.rng.gauss(0, 0.2) for g in self.pack.groups]
         return Measurement(cells, current, temps)
 
