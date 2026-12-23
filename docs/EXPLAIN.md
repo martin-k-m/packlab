@@ -52,32 +52,6 @@ The 50-pack and 200 healthy pack runs are `scripts/sweep.py`, which takes about 
 7. **Missing things a real BMS has:** no charging below 0 C, a lower temperature limit for charging than discharging, gentle precharge of an empty pack.
 8. **The buses and instruments are shallow.** No I2C clock or ACK, no VISA, no timeouts, short SCPI forms only. The gauge is filled from the same BMS values and only its check byte is tested.
 
-## Try it
-
-Run from the repo folder with Python 3.10 or newer. Nothing to install.
-
-1. (1 min) `python3 -m packlab faults`. Eight faults caught, healthy clean.
-2. (1 min) `python3 -m packlab run --fault high_resistance`. A cell spread flag, then over-voltage trips. Why would high resistance raise voltage while charging?
-3. (1 min) `python3 -m packlab run --fault current_sensor_offset`. Look at the state of charge error and explain it (weak point 2).
-4. (3 min) `python3 -m packlab console`, then type:
-   ```
-   psu VOLT 54.6
-   psu CURR 6
-   psu OUTP ON
-   step 600
-   scope MEAS:VAV? CHAN1
-   psu OUTP OFF
-   load CURR 35
-   load INP ON
-   step 2
-   step 40
-   quit
-   ```
-   35 A is over the 30 A limit, so it trips. It clears after 30 quiet seconds and trips again, because the load is still on.
-5. (1 min) See the gauge bytes (low byte, high byte, check byte) for 48.1 V:
-   `python3 -c "from packlab import smbus; g = smbus.MockGauge(); g.update(48.1, -12, 25, 0.5, []); print(g.transfer(smbus.VOLTAGE).hex())"`
-6. (3 min) In `packlab/protection.py` change `cell_max_v` from 4.25 to 4.18. Guess what `python3 -m packlab run` will do, run it, then undo the change.
-
 ## Balancing
 
 Simulation only. No real resistor, switch or cell.
@@ -97,22 +71,6 @@ The bleed is 0.1 A, about 40 ohm across a 4 V group, so 0.4 W of heat in each re
 - The state of charge gauge does not count the bleed current. `packlab/soc.py:18`
 - The imbalance (4 points, 10 %) was chosen, not measured on real packs.
 - The fault tests run with balancing off. Balancing might hide a slow leak from the cell spread check. That was not tested.
-
-### Try balancing
-
-1. (1 min) `python3 -m pytest -q tests/test_balance.py`. This one needs pytest.
-2. (2 min) In `packlab/balance.py` set `floor_v` to 2.00. Guess which tests will fail, run step 1 again, then undo. Two fail.
-3. (2 min) One uneven pack over five cycles, balancing off and then on:
-   ```sh
-   cd scripts
-   python3 -c "
-   import balancing as b
-   for on in (False, True):
-       for n, c in enumerate(b.run('uneven charge', 0, on, cycles=5), 1):
-           print(on, n, round(c['spread_v'] * 1000, 1), 'mV', round(c['capacity_ah'], 2), 'Ah')
-   "
-   ```
-   Off: the spread stays at 78.2 mV and the capacity at 11.07 Ah. On: the spread falls from 65.1 mV to 3.4 mV and the capacity rises from 11.16 to 11.48 Ah.
 
 ## The Kalman filter
 
@@ -156,19 +114,3 @@ The first and third numbers come from a grid search on tuning seeds (`scripts/so
 - "Worst" is the worst seen in 400 runs, not a guaranteed limit.
 - The filter is not connected to the test runner or the mock gauge, and it was never run on a microcontroller.
 - Not built: estimating capacity or a voltage offset as a third state, and giving the voltage less weight where the model is weak.
-
-### Try the filter
-
-1. (1 min) `python3 -m pytest -q tests/test_ekf.py`. This one needs pytest.
-2. (3 min) In `packlab/ekf.py` change `error = cell_v - predicted` to `error = predicted - cell_v`, run `python3 -m pytest -q tests/test_ekf.py -k filter_passes`, then undo. Two checks fail.
-3. (3 min) One run of each kind. The numbers are RMS errors in points.
-   ```sh
-   cd scripts
-   python3 -c "
-   import soc_study as s
-   for case in ('expected', 'flat curve'):
-       run = s.one_run((case, 'cycle', 0))
-       for start in s.STARTS:
-           print(case, start, {k: round(100 * v[0] ** 0.5, 1) for k, v in run[start].items()})
-   "
-   ```
