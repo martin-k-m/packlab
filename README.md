@@ -6,6 +6,10 @@ A small simulation of a lithium-ion series pack (13S4P by default) and an automa
 
 Built with Claude Code.
 
+![Highest and lowest cell voltage as one group starts to leak](docs/img/leaky-group.svg)
+
+One simulated run, drawn by `python3 scripts/plot.py`.
+
 ## What is in it
 
 | File | What it does |
