@@ -1,8 +1,14 @@
 # packlab
 
-A small simulation of a lithium-ion series pack (13S4P by default), with protection, passive cell balancing, two ways of estimating state of charge and an automated test bench, in plain Python.
+A model of a lithium-ion series pack (13S4P by default) with protection, passive cell balancing, two state of charge estimators and an automated test bench, in plain Python.
 
-**This is a simulation.** No real cells, boards or instruments were used. The cell numbers are typical round values I did not measure. Passing tests here say nothing about a real battery.
+**No real cells, boards or instruments were used.** The cell numbers are typical round values that were not measured. Passing tests here say nothing about a real battery.
+
+## Limits
+
+- The fault limits were chosen knowing the faults, and small faults are missed.
+- From a right start on a flat voltage curve, the Kalman filter does worse than counting.
+- More weak points: [docs/EXPLAIN.md](docs/EXPLAIN.md).
 
 Built with Claude Code.
 
