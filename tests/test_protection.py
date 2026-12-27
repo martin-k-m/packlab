@@ -74,3 +74,17 @@ def test_over_and_under_voltage_together_block_both():
     cells[0], cells[1] = 4.30, 2.70
     hold(bms, Measurement(cells, 0.0, [25.0] * 13), 3)
     assert not bms.charge_allowed and not bms.discharge_allowed
+
+
+NAN = float("nan")
+
+
+@pytest.mark.parametrize("m", [
+    Measurement([NAN] + [3.7] * 4 + [4.50] + [3.7] * 7, 0.0, [25.0] * 13),  # hid this 4.50 V
+    Measurement([3.7] * 13, NAN, [25.0] * 13),
+    Measurement([3.7] * 13, 0.0, [NAN] + [90.0] + [25.0] * 11),             # hid this 90 C
+], ids=["cell", "current", "temperature"])
+def test_a_reading_that_is_not_a_number_opens_the_charge_switch(m):
+    bms = Protector()
+    hold(bms, m, 3)
+    assert not bms.charge_allowed

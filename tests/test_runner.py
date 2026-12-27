@@ -1,7 +1,10 @@
+import re
+from pathlib import Path
+
 import pytest
 
 from packlab.__main__ import main
-from packlab.runner import FAULTS, Step, run
+from packlab.runner import FAULTS, Fault, Step, run
 
 
 @pytest.mark.parametrize("seed", range(10))
@@ -31,7 +34,7 @@ def test_dangerous_faults_abort_the_test(name, trip):
     assert report.aborted and trip in report.anomalies
 
 
-@pytest.mark.parametrize("series, parallel", [(4, 2), (7, 1), (14, 8)])
+@pytest.mark.parametrize("series, parallel", [(4, 2), (7, 1), (14, 8), (16, 4)])
 def test_other_pack_sizes(series, parallel):
     report = run(series=series, parallel=parallel)
     assert report.anomalies == {}
@@ -72,3 +75,38 @@ def test_console_takes_scpi_commands(monkeypatch, capsys):
     assert "PACKLAB,MOCK-PSU" in out
     assert "trip: over_current at 1 s" in out
     assert "no reply" in out
+
+
+def broken(monkeypatch, apply, **kwargs):
+    """Run with a fault that is not in the table."""
+    monkeypatch.setitem(FAULTS, "extra", Fault(apply, "", ""))
+    return run(fault="extra", **kwargs)
+
+
+@pytest.mark.parametrize("supply_error_v, load_error_a, expect", [
+    (-20.0, 0.0, "charger_current"),  # the supply delivers nothing
+    (-1.5, 0.0, "charger_current"),   # the supply stops well short of its setting
+    (0.0, -6.0, "load_current"),      # the load draws half of what was asked
+])
+def test_equipment_that_does_too_little_fails_the_run(monkeypatch, supply_error_v,
+                                                      load_error_a, expect):
+    def apply(bench):
+        bench.psu.volt_error, bench.load.amp_error = supply_error_v, load_error_a
+
+    report = broken(monkeypatch, apply)
+    assert expect in report.anomalies
+    assert report.anomalies[expect][0] > 300
+
+
+def test_a_sensor_that_reads_nan_fails_the_run_and_does_not_crash(monkeypatch):
+    report = broken(monkeypatch, lambda b: b.stuck_cells.update({0: float("nan")}))
+    assert "bad_reading" in report.anomalies
+    assert report.aborted
+
+
+def test_documented_healthy_margins_are_not_below_what_one_run_reaches():
+    text = (Path(__file__).resolve().parent.parent / "docs" / "EXPLAIN.md").read_text("utf-8")
+    documented = re.search(r"sum mismatch ([\d.]+) V.*current mismatch ([\d.]+) A", text)
+    worst = run(seed=0).worst
+    assert round(worst["sum_mismatch"], 3) <= float(documented[1])
+    assert round(worst["current_mismatch"], 3) <= float(documented[2])

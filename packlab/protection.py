@@ -61,27 +61,28 @@ class Protection:
 
 class Protector:
     def __init__(self, lim=Limits()):
+        # Each "bad" test reads "not all within the limit". A reading that is not a
+        # number is never within it, so a broken sensor opens the switch.
         self.protections = [
             Protection(
                 "over_voltage",
-                lambda m: max(m.cell_v) > lim.cell_max_v,
-                lambda m: max(m.cell_v) < lim.cell_max_clear_v,
+                lambda m: not all(v <= lim.cell_max_v for v in m.cell_v),
+                lambda m: all(v < lim.cell_max_clear_v for v in m.cell_v),
                 trip_delay=2, clear_delay=2, blocks_charge=True, blocks_discharge=False),
             Protection(
                 "under_voltage",
-                lambda m: min(m.cell_v) < lim.cell_min_v,
-                lambda m: min(m.cell_v) > lim.cell_min_clear_v,
+                lambda m: not all(v >= lim.cell_min_v for v in m.cell_v),
+                lambda m: all(v > lim.cell_min_clear_v for v in m.cell_v),
                 trip_delay=2, clear_delay=2, blocks_charge=False, blocks_discharge=True),
             Protection(
                 "over_current",
-                lambda m: (m.current_a > lim.charge_max_a
-                           or -m.current_a > lim.discharge_max_a),
+                lambda m: not -lim.discharge_max_a <= m.current_a <= lim.charge_max_a,
                 lambda m: abs(m.current_a) < 0.5,
                 trip_delay=1, clear_delay=30, blocks_charge=True, blocks_discharge=True),
             Protection(
                 "over_temperature",
-                lambda m: max(m.temps_c) > lim.temp_max_c,
-                lambda m: max(m.temps_c) < lim.temp_clear_c,
+                lambda m: not all(t <= lim.temp_max_c for t in m.temps_c),
+                lambda m: all(t < lim.temp_clear_c for t in m.temps_c),
                 trip_delay=2, clear_delay=2, blocks_charge=True, blocks_discharge=True),
         ]
 

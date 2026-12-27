@@ -4,9 +4,35 @@ A model of a lithium-ion series pack (13S4P by default) with protection, passive
 
 **No real cells, boards or instruments were used.** The cell numbers are typical round values that were not measured. Passing tests here say nothing about a real battery.
 
+## Try it
+
+Python 3.10 or newer. Nothing to install.
+
+```sh
+git clone https://github.com/martin-k-m/packlab && cd packlab
+python3 -m packlab faults                     # a healthy pack, then eight faults
+python3 -m packlab run --fault leaky_group    # one test, ending in FAIL because the fault is caught
+python3 -m packlab console                    # type commands at the mock instruments
+```
+
+In `console`, `load CURR 12`, `load INP ON`, `step 60` discharges the pack for a minute.
+
+## What is made up
+
+| Part | What it really is |
+|---|---|
+| Cells and pack | Equations with chosen round numbers and a made-up voltage curve |
+| Sensors | The true model values plus chosen noise |
+| Protection | Python that stops the model's current. No transistors, no timing below 1 s |
+| Instruments | Python objects that answer a few text commands |
+| Fuel gauge | Bytes and a check byte. No bus |
+| Faults | Changes this repo makes to its own model |
+
 ## Limits
 
 - The fault limits were chosen knowing the faults, and small faults are missed.
+- A supply that dies late in the constant voltage phase still passes. In one healthy run that phase starts near 3270 s and charging ends near 4090 s. Deaths tried at 3420 s or later passed, for example at 3500 s: the current drops to zero, the runner takes that as a finished charge, and nothing is flagged.
+- Protection switches back on by itself, so a load left on is connected again and again.
 - From a right start on a flat voltage curve, the Kalman filter does worse than counting.
 - More weak points: [docs/EXPLAIN.md](docs/EXPLAIN.md).
 
@@ -33,11 +59,11 @@ How it works and its weak points: [docs/EXPLAIN.md](docs/EXPLAIN.md).
 
 ## Results
 
-From the CI run on 22 December 2026. All of it is about the simulation only.
+From runs on 26 December 2026 on a laptop (WSL2 Ubuntu). CI reruns them on each pull request. All of it is about the simulation only.
 
 | What | Result |
 |---|---|
-| Tests | 116 pass on Python 3.10 and 3.13 |
+| Tests | 125 pass on Python 3.10 and 3.13 |
 | `python3 scripts/soc_study.py` | Kalman filter 1.3 points RMS error, coulomb counting 11.0, from a wrong start. From a right start on a flat voltage curve, the filter is worse: 6.7 against 2.1 |
 | `python3 -m packlab faults` | healthy run clean, all 8 injected faults caught |
 | `python3 scripts/sweep.py` | each of the 8 faults caught in 50 of 50 random packs, nothing flagged before the fault; 0 of 200 healthy packs flagged |
