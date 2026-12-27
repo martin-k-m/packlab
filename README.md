@@ -167,6 +167,7 @@ python3 -m packlab run --fault leaky_group    # one fault
 python3 -m packlab run --csv log.csv          # also write a log row every 10 s
 python3 -m packlab console                    # type SCPI commands by hand
 
-python3 -m pip install pytest
-python3 -m pytest
+python3 -m venv .venv                         # pytest goes in a folder of its own
+.venv/bin/python -m pip install pytest        # a plain pip install is refused on Homebrew and recent Ubuntu
+.venv/bin/python -m pytest
 ```
