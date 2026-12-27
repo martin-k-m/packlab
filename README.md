@@ -166,9 +166,14 @@ python3 -m packlab run                        # one healthy charge and discharge
 python3 -m packlab run --fault leaky_group    # one fault
 python3 -m packlab run --csv log.csv          # also write a log row every 10 s
 python3 -m packlab console                    # type SCPI commands by hand
+```
 
-python3 -m venv .venv                         # pytest goes in a folder of its own
-                                              # Ubuntu may first need: sudo apt install python3-venv
-.venv/bin/python -m pip install pytest        # a plain pip install is refused on Homebrew and recent Ubuntu
+The Mac's zsh reads a `#` comment at the end of a pasted line as part of the command. Run `setopt interactivecomments` once first, or leave the comments off.
+
+For the tests, pytest goes in a folder of its own. A plain `pip install` is refused on Homebrew and recent Ubuntu. If the first line fails on Ubuntu, run `sudo apt install python3-venv`.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install pytest
 .venv/bin/python -m pytest
 ```
