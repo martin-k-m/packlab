@@ -31,6 +31,7 @@ In `console`, `load CURR 12`, `load INP ON`, `step 60` discharges the pack for a
 ## Limits
 
 - The fault limits were chosen knowing the faults, and small faults are missed.
+- A supply that dies late in the constant voltage phase still passes. In one healthy run that phase starts near 3270 s and charging ends near 4090 s. Deaths tried at 3420 s or later passed, for example at 3500 s: the current drops to zero, the runner takes that as a finished charge, and nothing is flagged.
 - Protection switches back on by itself, so a load left on is connected again and again.
 - From a right start on a flat voltage curve, the Kalman filter does worse than counting.
 - More weak points: [docs/EXPLAIN.md](docs/EXPLAIN.md).

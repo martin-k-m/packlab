@@ -18,7 +18,7 @@
 
 **Gauge.** A mock fuel gauge answers SMBus "read word" with a check byte (`packlab/smbus.py:43`).
 
-**Test runner.** Charges at 6 A, rests, discharges at 12 A, rests (`packlab/runner.py:22`). Every simulated second it checks limits, checks that the supply and load do what they were set to (too little fails as well as too much), and compares the BMS's readings with the instruments (`packlab/runner.py:107`). If protection trips, it stops the test. Eight faults can be injected 300 s in (`packlab/runner.py:59`).
+**Test runner.** Charges at 6 A, rests, discharges at 12 A, rests (`packlab/runner.py:22`). Every simulated second it checks limits, checks that the supply and load do what they were set to (too much fails; too little fails for the load, but for the supply only while the pack is more than 0.3 V below the voltage setting, so a supply that dies late in constant voltage still passes), and compares the BMS's readings with the instruments (`packlab/runner.py:107`). If protection trips, it stops the test. Eight faults can be injected 300 s in (`packlab/runner.py:59`).
 
 ## Numbers from real runs
 
