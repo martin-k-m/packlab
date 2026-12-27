@@ -1,4 +1,5 @@
 """Automated test runner: run a charge/discharge script, check limits, flag anomalies."""
+import math
 from dataclasses import dataclass, field
 
 from . import smbus
@@ -93,6 +94,7 @@ class Report:
     soc_error_max: float = 0.0
     soc_error_end: float = 0.0
     rows: list = field(default_factory=list)  # one log row every 10 s
+    worst: dict = field(default_factory=dict)  # largest value seen, against CheckLimits
 
     def flag(self, kind, time_s, detail):
         self.anomalies.setdefault(kind, (time_s, detail))
@@ -105,10 +107,18 @@ class Report:
 def check(bench, step, m, lim, report):
     """Compare the BMS readings against limits and against the instruments."""
     t = bench.time_s
+    # NaN compares as False with everything, so it would pass every limit below.
+    if not all(map(math.isfinite, (*m.cell_v, m.current_a, *m.temps_c))):
+        report.flag("bad_reading", t, "a sensor reading is not a number")
     pack_v = float(bench.scope.query("MEAS:VAV? CHAN1"))
     amps = float(bench.scope.query("MEAS:VAV? CHAN2")) / SHUNT_OHM
     spread = max(m.cell_v) - min(m.cell_v)
     temp_spread = max(m.temps_c) - min(m.temps_c)
+    for name, value in (("cell_high", max(m.cell_v)), ("cell_spread", spread),
+                        ("temp_spread", temp_spread),
+                        ("sum_mismatch", abs(sum(m.cell_v) - pack_v)),
+                        ("current_mismatch", abs(m.current_a - amps))):
+        report.worst[name] = max(report.worst.get(name, 0.0), value)
 
     def limit(kind, bad, value):
         if bad:
@@ -125,13 +135,19 @@ def check(bench, step, m, lim, report):
     # Did the equipment do what it was told?
     if step.kind == "charge":
         limit("charger_voltage", pack_v > step.volts + lim.setpoint_margin_v, pack_v)
-        limit("charger_current", amps > step.amps + lim.setpoint_margin_a, amps)
+        # Too much current is always wrong. Too little is wrong only while the pack
+        # is below the voltage setting: at the setting the current tapers by design.
+        below_v = pack_v < step.volts - lim.setpoint_margin_v
+        too_little = below_v and amps < step.amps - lim.setpoint_margin_a
+        limit("charger_current", amps > step.amps + lim.setpoint_margin_a or too_little, amps)
     if step.kind == "discharge":
         drawn = float(bench.load.query("MEAS:CURR?"))
-        limit("load_current", drawn > step.amps + lim.setpoint_margin_a, drawn)
+        limit("load_current", abs(drawn - step.amps) > lim.setpoint_margin_a, drawn)
 
 
 def poll_gauge(bench, m, soc, report):
+    if "bad_reading" in report.anomalies:
+        return  # the gauge registers cannot hold a value that is not a number
     bench.gauge.update(sum(m.cell_v), m.current_a, max(m.temps_c), soc, bench.bms.tripped())
     try:
         for command in (smbus.VOLTAGE, smbus.CURRENT, smbus.TEMPERATURE,

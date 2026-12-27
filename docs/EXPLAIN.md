@@ -10,7 +10,7 @@
 
 **One cell.** Its voltage is three things added up: the resting voltage, which depends on how full it is (a lookup table, `packlab/cell.py:12`); an instant step of current times resistance; and a slow part that builds and fades over about 30 seconds (`packlab/cell.py:78`). It also warms up from losses and cools toward room temperature.
 
-**Protection.** Four watchers: over-voltage, under-voltage, over-current, over-temperature. Each is OK, PENDING or TRIPPED (`packlab/protection.py:45`). Over-voltage blocks charging only. Under-voltage blocks discharging only. The other two block both.
+**Protection.** Four watchers: over-voltage, under-voltage, over-current, over-temperature. Each is OK, PENDING or TRIPPED (`packlab/protection.py:45`). Over-voltage blocks charging only. Under-voltage blocks discharging only. The other two block both. A reading that is not a number counts as out of limits, so a broken sensor opens the switch.
 
 **State of charge.** Add up current over time (coulomb counting). Errors pile up, so after 3 minutes of rest, look the voltage up in the table and nudge the estimate toward it (`packlab/soc.py:16`). A second method, a Kalman filter, has its own section below.
 
@@ -18,24 +18,23 @@
 
 **Gauge.** A mock fuel gauge answers SMBus "read word" with a check byte (`packlab/smbus.py:43`).
 
-**Test runner.** Charges at 6 A, rests, discharges at 12 A, rests (`packlab/runner.py:21`). Every simulated second it checks limits and compares the BMS's readings with the instruments (`packlab/runner.py:105`). If protection trips, it stops the test. Eight faults can be injected 300 s in (`packlab/runner.py:58`).
+**Test runner.** Charges at 6 A, rests, discharges at 12 A, rests (`packlab/runner.py:22`). Every simulated second it checks limits, checks that the supply and load do what they were set to (too little fails as well as too much), and compares the BMS's readings with the instruments (`packlab/runner.py:107`). If protection trips, it stops the test. Eight faults can be injected 300 s in (`packlab/runner.py:59`).
 
 ## Numbers from real runs
 
 Run on a Windows laptop under WSL2 Ubuntu. All are about the simulation only.
 
-- 116 tests passed on Python 3.13.18 and on Python 3.10.22.
-
+- 125 tests passed on Python 3.13.18 and on Python 3.10.22.
 - All 8 injected faults were caught in 50 of 50 random packs each, with nothing flagged before the fault started.
 - 200 healthy random packs: 0 flagged.
-- Closest healthy runs came to the limits: cell spread 0.047 V (limit 0.10), temperature spread 1.7 C (limit 8), sum mismatch 0.034 V (limit 0.15), current mismatch 0.099 A (limit 0.5), highest cell 4.213 V (limit 4.23).
+- Closest the 200 healthy runs came to the limits: cell spread 0.047 V (limit 0.10), temperature spread 1.7 C (limit 8), sum mismatch 0.064 V (limit 0.15), current mismatch 0.144 A (limit 0.5), highest cell 4.213 V (limit 4.23), state of charge error 0.25 points. `scripts/sweep.py` prints this line and fails if it no longer matches.
 - Smallest faults, 5 packs each:
 
 | Fault | Missed | Caught |
 |---|---|---|
 | Extra heat in one group | 1 W, 2 W | 4 W and up |
 | Resistance of one group | 1.5 times | 2 times and up |
-| Internal leak | none of those tried | 0.1 A and up |
+| Internal leak | 0.02 A, 0.05 A | 0.1 A and up |
 | Current sensor offset | 0.2 A | 0.4 A in 4 of 5, 0.6 A in 5 of 5 |
 
 The 50-pack and 200 healthy pack runs are `scripts/sweep.py`, which takes about 3 minutes and runs in CI. The smallest-fault table came from a one-off script that is not in the repo.
@@ -43,14 +42,17 @@ The 50-pack and 200 healthy pack runs are `scripts/sweep.py`, which takes about 
 ## Weak points
 
 
-1. **The gauge knows the exact curve the model uses.** The healthy-run error (0.05 points at most) is far better than a real gauge. It only shows the code is consistent. The Kalman filter comparison below changes the pack's curve on purpose.
+1. **The gauge knows the exact curve the model uses.** The healthy-run error (0.25 points at most over 200 packs) is far better than a real gauge. It only shows the code is consistent. The Kalman filter comparison below changes the pack's curve on purpose.
 2. **A current sensor offset defeats the voltage correction.** With a 1.5 A offset the gauge never sees "no current", so it never decides the pack is resting. It ended 14.5 points wrong. A real gauge zeroes the sensor while the switches are open.
 3. **A wrong starting guess lasts until the first rest.** Started at 80% when the truth was 50%, it read 100% at 30 minutes when the truth was 75%.
 4. **The limits were chosen knowing the faults,** and the injected faults are large. Small ones are missed (table above).
 5. **A stuck sensor can hide a real over-voltage.** Protection trusts its own sensors. Only the test runner notices.
 6. **One second time step.** Real short circuit protection is hardware that acts in microseconds. Nothing here models it.
 7. **Missing things a real BMS has:** no charging below 0 C, a lower temperature limit for charging than discharging, gentle precharge of an empty pack.
-8. **The buses and instruments are shallow.** No I2C clock or ACK, no VISA, no timeouts, short SCPI forms only. The gauge is filled from the same BMS values and only its check byte is tested.
+8. **The buses and instruments are shallow.** No I2C clock or ACK, no VISA, no timeouts, short SCPI forms only. The gauge is filled from the same BMS values, and the test runner checks only the check byte of what it reads back.
+9. **Protection switches back on by itself.** There is no latch that waits for the load or charger to be removed. A load left on is connected again and again. In a 30 minute run, 29 A on a pack at 8 % tripped under-voltage 6 times, and 35 A tripped over-current 59 times.
+10. **The test runner does not measure capacity.** A pack whose groups have all lost capacity evenly passes.
+11. **A fault is injected at 300 s.** A custom script shorter than that never gets the fault, and the run can still pass.
 
 ## Balancing
 

@@ -51,7 +51,8 @@ class MockGauge:
             status |= STATUS_BITS[name]
         self.registers = {
             TEMPERATURE: round((temp_c + 273.15) * 10),
-            VOLTAGE: round(volts * 1000),
+            # 16 bits unsigned only reaches 65.5 V (16 groups is more), so clamp.
+            VOLTAGE: max(0, min(65535, round(volts * 1000))),
             # 16 bits signed only reaches about 32 A, so clamp.
             CURRENT: max(-32768, min(32767, round(amps * 1000))) & 0xFFFF,
             RELATIVE_SOC: round(soc * 100),
